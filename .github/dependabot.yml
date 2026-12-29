@@ -4,6 +4,11 @@ updates:
     directories: ["/"]
     schedule: { interval: monthly }
     groups: { all: { patterns: ["*"] } }
+    # These follow the .NET version. Move them together with the target framework, SDK and base images.
+    ignore:
+      - { dependency-name: "Microsoft.AspNetCore.*", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "Microsoft.EntityFrameworkCore*", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "Microsoft.Extensions.*", update-types: ["version-update:semver-major"] }
   - package-ecosystem: npm
     directories: ["/src/powerops-web", "/tests/e2e"]
     schedule: { interval: monthly }
