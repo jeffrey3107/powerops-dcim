@@ -1,6 +1,6 @@
 # Build status
 
-**2026-12-29: Phases 0 to 4 are complete. The CI workflow has never run, because the repos are not on GitHub.** Host: Apple M4, macOS 15.6, .NET SDK 10.0.405, Node 22.14, SQL Server 2022 under x86-64 emulation, RabbitMQ 4.2.
+**2026-12-29: Phases 0 to 4 are complete. The [CI workflow](https://github.com/jeffrey3107/powerops-dcim/actions/runs/52575972322) passed on GitHub, including the browser tests.** Host: Apple M4, macOS 15.6, .NET SDK 10.0.405, Node 22.14, SQL Server 2022 under x86-64 emulation, RabbitMQ 4.2.
 
 ## Verified
 
@@ -35,8 +35,7 @@ An earlier run of the Phase 3 code, with less running on the laptop, was up to t
 
 ## Not finished
 
-- The setup steps have not been tried from a fresh clone.
-- **CI workflow:** written and checked for mistakes, but not run on GitHub yet.
+- `scripts/test.sh` passes from a fresh clone. The README steps for starting the app have not been tried from one.
 - Asset create and edit, and turning a reservation into installed equipment.
 - Accessibility was checked by automated rules and keyboard focus tests, not with a screen reader.
 - Cleanup of old telemetry and sent outbox messages.
