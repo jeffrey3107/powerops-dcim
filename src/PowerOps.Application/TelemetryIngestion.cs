@@ -28,7 +28,7 @@ public class TelemetryIngestion(IPowerOpsDb db, TimeProvider clock, ILogger<Tele
         // Safe to check then insert: the sensor lock serialises readings for this sensor,
         // and the primary key on EventId still protects against anything unexpected.
         if (await db.TelemetrySamples.AnyAsync(s => s.EventId == reading.EventId, ct))
-            return new(IngestOutcome.Duplicate);
+            return new(IngestOutcome.Duplicate, SiteId: sensor!.SiteId);
 
         db.TelemetrySamples.Add(new TelemetrySample
         {
@@ -43,7 +43,7 @@ public class TelemetryIngestion(IPowerOpsDb db, TimeProvider clock, ILogger<Tele
 
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return new(isNewest ? IngestOutcome.Accepted : IngestOutcome.AcceptedLate);
+        return new(isNewest ? IngestOutcome.Accepted : IngestOutcome.AcceptedLate, SiteId: sensor!.SiteId);
     }
 
     private static string? Validate(Reading r, Sensor? sensor, DateTime now)

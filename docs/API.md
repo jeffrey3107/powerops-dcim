@@ -53,3 +53,13 @@ All errors are Problem Details with a `correlationId`, which is also in the `X-C
 ```json
 { "title": "Conflict", "status": 409, "detail": "Only an open alert can be acknowledged. This one is acknowledged.", "correlationId": "..." }
 ```
+
+## Telemetry queue (administrator, demo mode)
+
+| Method | Path | Result |
+|---|---|---|
+| GET | `/api/v1/demo/pipeline` | Waiting readings, workers, and the first five set aside with reasons |
+| POST | `/api/v1/demo/pipeline/invalid-reading` | 204. Sends a reading from a sensor that does not exist |
+| POST | `/api/v1/demo/pipeline/replay` | `{ "moved": 1 }`. Sends set-aside readings through the queue again |
+
+The two POST routes return 503 when RabbitMQ is down, and 409 when the app runs without it.

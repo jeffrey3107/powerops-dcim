@@ -302,6 +302,11 @@
         "resolved": "13.0.4",
         "contentHash": "pdgNNMai3zv51W5aq268sujXUyx7SNdE2bj1wZcWjAQrKMFZV260lbqYop1d2GM67JI1huLRwxo9ZqnfF/lC6A=="
       },
+      "RabbitMQ.Client": {
+        "type": "Transitive",
+        "resolved": "7.3.1",
+        "contentHash": "7T1rw7ufRTmQlnGMDDo94P9FkHuGID3h8M5s/slOgRQPc0XMnh5fSxl/epAwT31fFJ2G5wFCD+1P8KkhWQO2FA=="
+      },
       "System.ClientModel": {
         "type": "Transitive",
         "resolved": "1.8.0",
@@ -409,7 +414,8 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
-          "PowerOps.Application": "[1.0.0, )"
+          "PowerOps.Application": "[1.0.0, )",
+          "RabbitMQ.Client": "[7.3.1, )"
         }
       }
     }

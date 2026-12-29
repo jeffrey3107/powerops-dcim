@@ -1,3 +1,4 @@
+using PowerOps.Infrastructure.Messaging;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PowerOps.Application;
@@ -104,10 +105,11 @@ public class AlertsController(AlertService alerts) : ControllerBase
 public record DemoUserDto(string Name, Role Role);
 public record ScenarioRequest(Guid SensorId, Scenario Scenario);
 public record SimulatorDto(bool Paused);
+public record ReplayDto(int Moved);
 
 /// <summary>Demo tools. Every route answers 404 unless DemoMode is on.</summary>
 [ApiController, Route("api/v1/demo"), ServiceFilter<DemoOnlyFilter>]
-public class DemoController(ScenarioService scenarios, SimulatorControl simulator) : ControllerBase
+public class DemoController(ScenarioService scenarios, SimulatorControl simulator, DeadLetters pipeline) : ControllerBase
 {
     [HttpGet("users"), AllowAnonymous]
     public IEnumerable<DemoUserDto> Users() => DemoAuthentication.Identities.Select(i => new DemoUserDto(i.Name, i.Role));
@@ -120,6 +122,15 @@ public class DemoController(ScenarioService scenarios, SimulatorControl simulato
 
     [HttpPut("simulator"), Authorize(Policy = Policies.Administer)]
     public SimulatorDto SetSimulator(SimulatorDto request) { simulator.Paused = request.Paused; return request; }
+
+    [HttpGet("pipeline"), Authorize(Policy = Policies.Administer)]
+    public Task<PipelineDto> Pipeline(CancellationToken ct) => pipeline.StatusAsync(ct);
+
+    [HttpPost("pipeline/invalid-reading"), Authorize(Policy = Policies.Administer)]
+    public async Task<IActionResult> SendInvalid(CancellationToken ct) { await pipeline.SendInvalidAsync(ct); return NoContent(); }
+
+    [HttpPost("pipeline/replay"), Authorize(Policy = Policies.Administer)]
+    public async Task<ReplayDto> Replay(CancellationToken ct) => new(await pipeline.ReplayAsync(ct));
 }
 
 public class DemoOnlyFilter(IConfiguration config) : Microsoft.AspNetCore.Mvc.Filters.IResourceFilter

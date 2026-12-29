@@ -30,7 +30,13 @@ public class AppFixture : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:PowerOps", _connection);
         builder.UseSetting("Simulator:Enabled", "false");
+        foreach (var (key, value) in Settings) builder.UseSetting(key, value);
     }
+
+    /// <summary>No broker by default, so these tests run the whole app in one process.</summary>
+    protected virtual Dictionary<string, string> Settings { get; } = new() { ["RabbitMq:Host"] = "" };
+    protected string Connection => _connection;
+    protected virtual Task CleanUpAsync() => Task.CompletedTask;
 
     public PowerOpsDb NewDb() => new(new DbContextOptionsBuilder<PowerOpsDb>().UseSqlServer(_connection).Options);
 
@@ -43,8 +49,10 @@ public class AppFixture : WebApplicationFactory<Program>, IAsyncLifetime
 
     async Task IAsyncLifetime.DisposeAsync()
     {
-        await using (var db = NewDb()) await db.Database.EnsureDeletedAsync();
         await base.DisposeAsync();
+        await CleanUpAsync();
+        await using var db = NewDb();
+        await db.Database.EnsureDeletedAsync();
     }
 
     public HttpClient As(string? user)

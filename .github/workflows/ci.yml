@@ -1,0 +1,58 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with: { global-json-file: global.json }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            src/powerops-web/package-lock.json
+            tests/e2e/package-lock.json
+
+      # Passwords are made up for each run, so none are stored here.
+      - name: Start SQL Server and RabbitMQ
+        run: |
+          sql="Aa1_$(openssl rand -hex 16)"; mq="$(openssl rand -hex 16)"
+          echo "::add-mask::$sql"; echo "::add-mask::$mq"
+          docker run -d --name sql -p 127.0.0.1:14330:1433 -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD="$sql" mcr.microsoft.com/mssql/server:2022-latest
+          docker run -d --name mq -p 127.0.0.1:5672:5672 -e RABBITMQ_DEFAULT_USER=powerops -e RABBITMQ_DEFAULT_PASS="$mq" -e RABBITMQ_DEFAULT_VHOST=powerops rabbitmq:4.2-management-alpine
+          {
+            echo "ConnectionStrings__Admin=Server=127.0.0.1,14330;User Id=sa;Password=$sql;Encrypt=True;TrustServerCertificate=True"
+            echo "RabbitMq__Host=127.0.0.1"
+            echo "RabbitMq__Port=5672"
+            echo "RabbitMq__Password=$mq"
+          } >> "$GITHUB_ENV"
+          ready() { docker exec sql bash -c '/opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -Q "SELECT 1"' && docker exec mq rabbitmq-diagnostics -q check_port_connectivity; }
+          for _ in $(seq 60); do ready >/dev/null 2>&1 && exit 0; sleep 2; done
+          docker logs sql | tail -20; docker logs mq | tail -20; exit 1
+
+      - run: dotnet restore --locked-mode
+      - run: npm ci --prefix src/powerops-web
+      - run: npm ci --prefix tests/e2e
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" }
+      - name: Known vulnerabilities
+        run: |
+          dotnet list package --vulnerable --include-transitive | tee vulnerable.txt
+          if grep -q 'has the following vulnerable packages' vulnerable.txt; then exit 1; fi
+          npm audit --audit-level=high --prefix src/powerops-web
+      - name: Unit, integration and web tests
+        run: scripts/test.sh
+      - name: Production web build
+        run: npm run build --prefix src/powerops-web
+      - name: Browser tests
+        run: scripts/e2e.sh
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: { name: browser-test-results, path: tests/e2e/test-results, if-no-files-found: ignore }

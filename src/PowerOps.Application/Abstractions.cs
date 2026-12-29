@@ -80,3 +80,13 @@ public interface ILiveNotifier
 {
     Task SendAsync(LiveEvent change, CancellationToken ct);
 }
+
+/// <summary>Where a collector hands over its readings: straight to ingestion, or to the broker.</summary>
+public interface IReadingSink
+{
+    /// <summary>Returns once every reading is safe. If it throws, send all of them again. Repeats are harmless.</summary>
+    Task SendAsync(IReadOnlyList<Reading> readings, CancellationToken ct);
+}
+
+/// <summary>The broker cannot be reached or did not confirm. Not the message's fault, so try again later.</summary>
+public class DeliveryUnavailableException(string message, Exception? inner = null) : Exception(message, inner);

@@ -5,11 +5,11 @@ import { MemoryRouter } from 'react-router-dom'
 import { App } from '../App'
 
 // Stands in for the server's hub, so tests can send messages and drop the connection.
-const hub = vi.hoisted(() => ({ changed: (_: { type: string }) => {}, reconnecting: () => {}, reconnected: () => {}, watched: [] as string[] }))
+const hub = vi.hoisted(() => ({ changed: (_: { type: string }) => {}, reconnecting: () => {}, reconnected: () => {}, watched: [] as string[], feedUp: true }))
 vi.mock('@microsoft/signalr', () => {
   const connection = {
     state: 'Disconnected', on: (_: string, f: typeof hub.changed) => { hub.changed = f }, start: async () => {}, stop: async () => {},
-    invoke: async (_: string, site: string) => { hub.watched.push(site) },
+    invoke: async (_: string, site: string) => { hub.watched.push(site); return hub.feedUp },
     onreconnecting: (f: () => void) => { hub.reconnecting = f }, onreconnected: (f: () => void) => { hub.reconnected = f },
   }
   class HubConnectionBuilder { withUrl() { return this } withAutomaticReconnect() { return this } configureLogging() { return this } build() { return connection } }
@@ -48,6 +48,7 @@ function show(path: string) {
 
 beforeEach(() => {
   handler = base
+  hub.feedUp = true
   setApiUser('admin')
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     const result = handler(url, init)
@@ -208,4 +209,30 @@ test('a viewer can see a rack but not reserve in it or open the audit', async ()
   expect(screen.getByText('ott-srv-101')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Reserve space' })).not.toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Audit' })).not.toBeInTheDocument()
+})
+
+test('when the server loses its feed, the page says so and polls until it returns', async () => {
+  hub.feedUp = false
+  show('/overview')
+  expect(await screen.findByText(/checking every 5 s/)).toBeInTheDocument()
+  act(() => hub.changed({ type: 'feed.up' }))
+  expect(await screen.findByText('Live updates')).toBeInTheDocument()
+  act(() => hub.changed({ type: 'feed.down' }))
+  expect(await screen.findByText(/checking every 5 s/)).toBeInTheDocument()
+})
+
+test('the queue panel lists set-aside readings and sends them again', async () => {
+  let dead = 1
+  handler = (url, init) => {
+    if (url.includes('/pipeline/replay')) { dead = 0; return { moved: 1 } }
+    if (url.includes('/demo/pipeline')) return { usesBroker: true, brokerUp: true, waiting: 7, workers: 2, deadLetterCount: dead, deadLetters: dead ? [{ messageId: 'm1', reason: 'unknown sensor', failedAtUtc: now }] : [] }
+    if (url.includes('/demo/simulator')) return { paused: false }
+    return base(url, init)
+  }
+  show('/demo')
+  expect(await screen.findByText('unknown sensor')).toBeInTheDocument()
+  expect(screen.getByText('One active, the rest on standby')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Try set-aside readings again' }))
+  expect(await screen.findByText(/Sent 1 again/)).toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByText('unknown sensor')).not.toBeInTheDocument())
 })

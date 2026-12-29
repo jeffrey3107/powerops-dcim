@@ -16,6 +16,7 @@ public class DomainExceptionHandler(IProblemDetailsService problems) : IExceptio
             ConflictException e => new() { Status = 409, Title = "Conflict", Detail = e.Message },
             InvalidRequestException e => new ValidationProblemDetails(new Dictionary<string, string[]> { [e.Field] = [e.Message] })
                 { Status = 400, Title = "Invalid request", Detail = e.Message },
+            DeliveryUnavailableException => new() { Status = 503, Title = "Queue unavailable", Detail = "RabbitMQ is not available right now. Try again shortly." },
             _ => null,
         };
         if (problem is null) return false;

@@ -5,6 +5,10 @@ export type AssetType = 'Server' | 'NetworkSwitch' | 'Storage'
 export type AssetStatus = 'Healthy' | 'Degraded' | 'Offline'
 export type Scenario = 'Breach' | 'Recover' | 'Stale' | 'Replay'
 
+export interface Pipeline {
+  usesBroker: boolean; brokerUp: boolean; waiting: number; workers: number; deadLetterCount: number
+  deadLetters: { messageId: string | null; reason: string; failedAtUtc: string | null }[]
+}
 export interface DemoUser { name: string; role: Role }
 export interface Site { id: string; name: string; region: string; timezone: string }
 export interface Meter { kw: number | null; observedAtUtc: string | null; isStale: boolean }
@@ -112,5 +116,8 @@ export const api = {
   acknowledge: (id: string, reason: string) => request<Alert>(`/alerts/${id}/acknowledgements`, { method: 'POST', body: { reason } }),
   scenario: (sensorId: string, scenario: Scenario) => request<{ message: string }>('/demo/scenarios', { method: 'POST', body: { sensorId, scenario } }),
   simulator: () => request<{ paused: boolean }>('/demo/simulator'),
+  pipeline: () => request<Pipeline>('/demo/pipeline'),
+  sendInvalidReading: () => request<void>('/demo/pipeline/invalid-reading', { method: 'POST' }),
+  replayDeadLetters: () => request<{ moved: number }>('/demo/pipeline/replay', { method: 'POST' }),
   setSimulator: (paused: boolean) => request<{ paused: boolean }>('/demo/simulator', { method: 'PUT', body: { paused } }),
 }

@@ -6,4 +6,4 @@ Telemetry sends one message per site per collection round, straight to SignalR. 
 
 While connected, the browser polls once a minute as a safety net. When the connection drops, it goes back to every 5 seconds. This replaces decision 4.
 
-**Limits:** a message is dropped from retries after 10 attempts, and sent rows are not cleaned up yet. More than one API instance would also need a SignalR backplane.
+**Limits:** a message is dropped from retries after 10 attempts, and sent rows are not cleaned up yet. Decision 7 moved the sending to the worker and covers more than one API instance. Waiting for the broker does not count as an attempt.

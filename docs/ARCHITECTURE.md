@@ -1,45 +1,55 @@
 # Architecture
 
-A modular monolith with a background collector in the same process. Solid parts exist. Dashed parts are planned.
+A modular monolith with one background worker. Both run the same `Application` and `Infrastructure` code.
 
 ```mermaid
 flowchart LR
   UI[React app] -->|HTTP| API[ASP.NET Core API]
-  SIM[SimulatedCollector] --> ING[TelemetryIngestion]
-  API --> Q[Queries]
-  API --> AL[AlertService]
-  API --> RS[ReservationService]
-  Q --> DB[(SQL Server)]
-  AL --> DB
-  RS --> DB
-  ING --> DB
-  DB --> OUT[OutboxDispatcher]
-  OUT --> HUB[SignalR hub]
-  SIM -->|telemetry tick| HUB
-  HUB -->|something changed| UI
-  MQ[RabbitMQ and worker] -.-> ING
+  API --> DB[(SQL Server)]
+  SIM[SimulatedCollector] -->|confirmed publish| Q[[telemetry.readings]]
+  Q -->|ack after commit| W[Worker: TelemetryConsumer]
+  W --> ING[TelemetryIngestion] --> DB
+  W -->|cannot be used| DLQ[[dead-letters]]
+  DLQ -->|administrator replays| Q
+  DB --> OUT[Worker: OutboxDispatcher]
+  OUT --> LIVE{{live fanout}}
+  LIVE --> REL[API: LiveRelay] --> HUB[SignalR hub] -->|something changed| UI
 ```
 
-Dependencies point inwards: `Domain` ← `Application` ← `Infrastructure` ← `Api`. Domain has the rules and no dependencies. Application has the use cases. Infrastructure has EF Core mapping, seeding and the collector.
+The collector runs inside the API process, because it is a demo tool with a pause button there. A real one would run at each site.
+
+Dependencies point inwards: `Domain` ← `Application` ← `Infrastructure` ← `Api` and `Worker`. Domain has the rules and no dependencies. Application has the use cases. Infrastructure has EF Core, RabbitMQ and the background services.
 
 ## One reading, start to finish
 
 ```mermaid
 sequenceDiagram
   participant C as SimulatedCollector
-  participant I as TelemetryIngestion
+  participant Q as RabbitMQ
+  participant W as TelemetryConsumer
   participant D as SQL Server
-  participant U as React
-  C->>I: Reading (event id, sensor, time, value)
-  I->>D: Begin, lock the sensor row
-  I->>I: Validate, check for a duplicate
-  I->>D: Save sample, latest value, alert state
-  I->>D: Commit
-  C->>U: SignalR message after each round
+  participant U as Browser
+  C->>Q: Reading (event id, sensor, time, value)
+  Q-->>C: Confirmed, so forget it
+  Q->>W: Deliver
+  W->>D: Begin, lock the sensor row
+  W->>W: Validate, check for a duplicate
+  W->>D: Save sample, latest value, alert state, outbox
+  W->>D: Commit
+  W-->>Q: Acknowledge
+  W->>U: Something changed, through the live exchange and SignalR
   U->>D: Fetch current data, through the API
 ```
 
-Everything between begin and commit succeeds or fails together, including the outbox message when an alert opens or recovers. RabbitMQ would later call the same `IngestAsync`.
+## What happens when something fails
+
+| Failure | Result |
+|---|---|
+| RabbitMQ is down | The collector holds readings and the outbox waits. Pages load and browsers poll |
+| Worker crashes | Unacknowledged readings are delivered again. Repeats are recognised |
+| SQL Server is down | The worker holds its reading and retries. The queue grows |
+| Invalid reading | Set aside with a reason. The rest continue |
+| API restarts | Readings it had not delivered yet are lost, because that buffer is in memory |
 
 ## One reservation, start to finish
 
@@ -70,4 +80,6 @@ sequenceDiagram
 
 ## Scaling estimate
 
-24 sensors every 5 seconds is about 5 writes a second. 5,000 devices with 10 metrics each every 30 seconds would be about 1,700 a second. One transaction per reading would not be suitable at that rate. The changes would be: a broker partitioned by sensor, batched writes, a time-series store with rollups, and SQL Server kept for inventory, latest values and alerts. These are calculations, not load test results.
+24 sensors every 5 seconds is about 5 writes a second. One worker stored **321 readings a second** in the load experiment, on a laptop with SQL Server under emulation.
+
+5,000 devices with 10 metrics every 30 seconds would be about 1,700 a second, five times more. The changes would be: queues split by sensor with a worker for each, batched writes, a time-series store with rollups, and SQL Server kept for inventory, latest values and alerts. The 1,700 is a calculation, not a test.

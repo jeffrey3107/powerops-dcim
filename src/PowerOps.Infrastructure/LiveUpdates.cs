@@ -22,7 +22,7 @@ public class OutboxDispatcher(IServiceScopeFactory scopes, ILiveNotifier notifie
         while (await timer.WaitForNextTickAsync(stop))
         {
             try { while (await DispatchBatchAsync(stop) == BatchSize) { } }
-            catch (Exception e) when (e is not OperationCanceledException) { log.LogError(e, "Outbox dispatch failed"); }
+            catch (Exception e) when (!stop.IsCancellationRequested) { log.LogError(e, "Outbox dispatch failed"); }
         }
     }
 
@@ -31,7 +31,7 @@ public class OutboxDispatcher(IServiceScopeFactory scopes, ILiveNotifier notifie
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PowerOpsDb>();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        // READPAST lets a second API instance skip rows this one is already sending.
+        // READPAST lets a second worker skip rows this one is already sending.
         var batch = await db.Outbox.FromSql($"""
             SELECT TOP ({BatchSize}) * FROM Outbox WITH (UPDLOCK, ROWLOCK, READPAST)
             WHERE ProcessedUtc IS NULL AND Attempts < {MaxAttempts} ORDER BY Id
@@ -46,7 +46,13 @@ public class OutboxDispatcher(IServiceScopeFactory scopes, ILiveNotifier notifie
                 message.ProcessedUtc = clock.GetUtcNow().UtcDateTime;
                 sent++;
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (DeliveryUnavailableException)
+            {
+                // The broker is away. Waiting for it must not use up the attempts of the message.
+                message.Attempts--;
+                break;
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested)
             {
                 log.LogWarning(e, "Outbox message {Id} failed on attempt {Attempt} of {Max}", message.Id, message.Attempts, MaxAttempts);
             }
@@ -72,7 +78,7 @@ public class ReservationSweeper(IServiceScopeFactory scopes, TimeProvider clock,
                 await using var scope = scopes.CreateAsyncScope();
                 await scope.ServiceProvider.GetRequiredService<ReservationExpiry>().SweepAsync(stop);
             }
-            catch (Exception e) when (e is not OperationCanceledException) { log.LogError(e, "Reservation sweep failed"); }
+            catch (Exception e) when (!stop.IsCancellationRequested) { log.LogError(e, "Reservation sweep failed"); }
         }
     }
 }

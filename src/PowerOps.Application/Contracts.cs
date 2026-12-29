@@ -60,4 +60,4 @@ public record AuditDto(long Id, DateTime TimestampUtc, string Actor, string Acti
 public record Reading(Guid EventId, Guid SensorId, MetricType MetricType, string Unit, DateTime ObservedAtUtc,
     decimal Value, SampleQuality Quality = SampleQuality.Good);
 public enum IngestOutcome { Accepted, Duplicate, AcceptedLate, Rejected }
-public record IngestResult(IngestOutcome Outcome, string? Reason = null);
+public record IngestResult(IngestOutcome Outcome, string? Reason = null, Guid? SiteId = null);

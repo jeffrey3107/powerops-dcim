@@ -28,18 +28,22 @@ export function LiveUpdates({ siteId, userName, children }: { siteId: string; us
     const hub = new HubConnectionBuilder().withUrl('/hubs/live', { accessTokenFactory: () => userName })
       .withAutomaticReconnect({ nextRetryDelayInMilliseconds: () => RETRY_MS }).configureLogging(LogLevel.None).build()
 
+    // Anything may have changed while nobody was listening.
+    const refetchAll = () => void client.invalidateQueries({ predicate: q => q.queryKey[0] !== 'users' })
     // Messages only say what changed. The data itself always comes from the API.
     hub.on('changed', (change: { type: string }) => {
+      // The server lost or regained its own source of updates. Polling covers the gap.
+      if (change.type === 'feed.down') return setConnected(false)
+      if (change.type === 'feed.up') { setConnected(true); return refetchAll() }
       for (const key of affected[change.type.split('.')[0] ?? ''] ?? []) void client.invalidateQueries({ queryKey: [key] })
     })
     const watch = async () => {
       try {
         if (hub.state === HubConnectionState.Disconnected) await hub.start()
-        await hub.invoke('WatchSite', siteId)
+        const feedUp = await hub.invoke<boolean>('WatchSite', siteId)
         if (stopped) return
-        setConnected(true)
-        // Anything may have changed while nobody was listening.
-        void client.invalidateQueries({ predicate: q => q.queryKey[0] !== 'users' })
+        setConnected(feedUp)
+        refetchAll()
       } catch { if (!stopped) timer = setTimeout(() => void watch(), RETRY_MS) }
     }
     hub.onreconnecting(() => setConnected(false))

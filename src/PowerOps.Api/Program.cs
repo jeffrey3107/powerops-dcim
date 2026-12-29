@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using PowerOps.Api;
 using PowerOps.Application;
 using PowerOps.Infrastructure;
+using PowerOps.Infrastructure.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 var services = builder.Services;
@@ -32,29 +34,38 @@ if (args.Contains("migrate"))
     return;
 }
 
-services.AddDbContext<PowerOpsDb>(o => o.UseSqlServer(
-    builder.Configuration.GetConnectionString("PowerOps") ?? throw new InvalidOperationException("ConnectionStrings:PowerOps is not set.")));
-services.AddScoped<IPowerOpsDb>(sp => sp.GetRequiredService<PowerOpsDb>());
-services.AddSingleton(TimeProvider.System);
+var rabbit = services.AddPowerOpsCore(builder.Configuration);
 services.AddHttpContextAccessor();
 services.AddScoped<ICurrentUser, HttpCurrentUser>();
 services.AddScoped<SitePower>();
 services.AddScoped<CapacityQueries>();
 services.AddScoped<ReservationService>();
-services.AddScoped<ReservationExpiry>();
 services.AddScoped<AuditQueries>();
 services.AddScoped<SiteScope>();
 services.AddScoped<PowerQueries>();
 services.AddScoped<InventoryQueries>();
 services.AddScoped<AlertService>();
-services.AddScoped<TelemetryIngestion>();
 services.AddScoped<ScenarioService>();
 services.AddSingleton<SimulatorControl>();
 services.AddSingleton<PowerOps.Api.Controllers.DemoOnlyFilter>();
 services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-services.AddSingleton<ILiveNotifier, SignalRNotifier>();
-services.AddHostedService<OutboxDispatcher>();
-services.AddHostedService<ReservationSweeper>();
+services.AddSingleton<SignalRNotifier>();
+services.AddSingleton<LiveFeed>();
+var health = services.AddHealthChecks().AddDbContextCheck<PowerOpsDb>();
+if (rabbit.Enabled)
+{
+    // The worker ingests, sends the outbox and expires reservations.
+    services.AddSingleton<IReadingSink, RabbitReadingSink>();
+    services.AddHostedService<LiveRelay>();
+    // Pages still load without the broker, so this only marks the API as degraded.
+    health.AddCheck<BrokerHealth>("rabbitmq", HealthStatus.Degraded);
+}
+else
+{
+    services.AddSingleton<ILiveNotifier>(sp => sp.GetRequiredService<SignalRNotifier>());
+    services.AddSingleton<IReadingSink, DirectReadingSink>();
+    services.AddBackgroundWork();
+}
 if (demoMode && builder.Configuration.GetValue("Simulator:Enabled", true)) services.AddHostedService<SimulatedCollector>();
 
 services.AddAuthentication(DemoAuthentication.Scheme)
@@ -69,9 +80,9 @@ services.AddControllers().AddJsonOptions(o => o.JsonSerializerOptions.Converters
 services.AddProblemDetails(o => o.CustomizeProblemDetails = c => c.ProblemDetails.Extensions["correlationId"] = c.HttpContext.TraceIdentifier);
 services.AddExceptionHandler<DomainExceptionHandler>();
 services.AddOpenApi();
-services.AddHealthChecks().AddDbContextCheck<PowerOpsDb>();
 
 var app = builder.Build();
+app.Logger.LogInformation("Telemetry goes {Route}", rabbit.Enabled ? "through RabbitMQ to the worker" : "straight to ingestion in this process, without a broker");
 app.UseMiddleware<CorrelationMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();

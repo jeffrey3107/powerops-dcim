@@ -27,6 +27,9 @@ public class AuthorizationTests(AppFixture app)
         { "POST", "demo/scenarios", "Administrator" },
         { "PUT", "demo/simulator", "Administrator" },
         { "GET", "demo/simulator", "Administrator" },
+        { "GET", "demo/pipeline", "Administrator" },
+        { "POST", "demo/pipeline/invalid-reading", "Administrator" },
+        { "POST", "demo/pipeline/replay", "Administrator" },
         { "GET", $"audit?siteId={Ottawa}", "Administrator" },
     };
 
