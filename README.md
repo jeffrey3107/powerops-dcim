@@ -27,7 +27,7 @@ You only need Docker Desktop. On Apple Silicon, SQL Server runs under x86-64 emu
 
 ## Run it from source
 
-You also need the .NET 10 SDK and Node 22. If the containers are running, stop them first: in `aws-terraform-public/powerops-dcim`, `docker compose --profile app stop`. Without `--profile app`, the API, worker and web app keep running.
+You also need the .NET 10 SDK and Node 22.22.2 or a later version 22. If the containers are running, stop them first: in `aws-terraform-public/powerops-dcim`, `docker compose --profile app stop`. Without `--profile app`, the API, worker and web app keep running.
 
 1. In `aws-terraform-public/powerops-dcim`: `./scripts/up.sh` starts SQL Server and RabbitMQ and generates local passwords.
 2. In this repo: `./scripts/migrate.sh` creates the schema and demo data. It is safe to run again, and also fills the telemetry gap left while the app was off.
