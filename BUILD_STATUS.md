@@ -9,6 +9,7 @@
 | `scripts/test.sh` | Unit 51 passed, integration 60 passed, web 19 passed. None failed or skipped |
 | Broker tests, repeated (Phase 3) | 6 clean runs in a row, after fixing a fault in the test proxy that made them fail at times |
 | Safeguards removed in scratch copies | Early acknowledgement, dropped rounds and counting outages as attempts are each caught by the broker tests. A ticket reference that changes on each try is caught by the lost-reply test |
+| README steps from fresh clones, on the same Mac | The app started from an empty database in containers, from source, and from source without RabbitMQ. `scripts/test.sh` also passed from a fresh clone |
 | `up-app.sh` | All containers healthy, app on port 8080 |
 | Older demo database | Upgraded in place. Existing sensors got a protocol and the active alert got a ticket |
 | Live drill (Phase 3): RabbitMQ stopped 16 s, worker killed, SQL Server stopped 10 s | 23 sensors, 391 readings, 0 missed rounds, 0 unsent messages |
@@ -35,7 +36,6 @@ An earlier run of the Phase 3 code, with less running on the laptop, was up to t
 
 ## Not finished
 
-- `scripts/test.sh` passes from a fresh clone. The README steps for starting the app have not been tried from one.
 - Asset create and edit, and turning a reservation into installed equipment.
 - Accessibility was checked by automated rules and keyboard focus tests, not with a screen reader.
 - Cleanup of old telemetry and sent outbox messages.
