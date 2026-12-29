@@ -25,13 +25,14 @@ public record AssetDto(Guid Id, string ExternalId, string Name, AssetType Type, 
     AssetStatus Status, LifecycleState LifecycleState, decimal RatedPowerKw, string? Rack, int? StartU, int? HeightU);
 
 public record SensorDto(Guid Id, string DisplayName, MetricType MetricType, string Unit, decimal? Value,
-    DateTime? ObservedAtUtc, bool IsStale, decimal? Threshold, SimulationMode SimulationMode);
+    DateTime? ObservedAtUtc, bool IsStale, decimal? Threshold, SimulationMode SimulationMode, DeviceProtocol Protocol);
 public record TelemetryPointDto(DateTime AtUtc, decimal Average, decimal Minimum, decimal Maximum);
 public record TelemetrySeriesDto(Guid SensorId, string DisplayName, string Unit, int ResolutionSeconds,
     decimal? Threshold, decimal? ResetThreshold, IReadOnlyList<TelemetryPointDto> Points);
 
 public record AlertDto(Guid Id, Guid SiteId, Guid SensorId, string Summary, AlertSeverity Severity, AlertStatus Status,
-    DateTime FirstSeenUtc, DateTime LastSeenUtc, decimal LastValue, string Unit);
+    DateTime FirstSeenUtc, DateTime LastSeenUtc, decimal LastValue, string Unit, TicketDto? Ticket);
+public record TicketDto(string? Number, TicketState State, int FailedAttempts, string? LastError);
 public record AlertEventDto(string Transition, DateTime TimestampUtc, string Actor, string? Reason);
 
 public record ReserveRequest(string? Name, AssetType Type, int StartU, int HeightU, decimal RatedPowerKw, decimal WeightKg, int HoldDays, string? Reason);

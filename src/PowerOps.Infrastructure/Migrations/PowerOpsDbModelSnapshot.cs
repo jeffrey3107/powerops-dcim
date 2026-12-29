@@ -285,6 +285,26 @@ namespace PowerOps.Infrastructure.Migrations
                     b.ToTable("AuditRecords");
                 });
 
+            modelBuilder.Entity("PowerOps.Domain.CapacityDay", b =>
+                {
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("DesignKw")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("decimal(12,3)");
+
+                    b.Property<bool>("IsSynthetic")
+                        .HasColumnType("bit");
+
+                    b.HasKey("SiteId", "Day");
+
+                    b.ToTable("CapacityDays");
+                });
+
             modelBuilder.Entity("PowerOps.Domain.LatestMeasurement", b =>
                 {
                     b.Property<Guid>("SensorId")
@@ -630,6 +650,11 @@ namespace PowerOps.Infrastructure.Migrations
                         .HasPrecision(12, 3)
                         .HasColumnType("decimal(12,3)");
 
+                    b.Property<string>("Protocol")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
                     b.Property<Guid?>("RackId")
                         .HasColumnType("uniqueidentifier");
 
@@ -770,6 +795,83 @@ namespace PowerOps.Infrastructure.Migrations
                     b.ToTable("Tenants");
                 });
 
+            modelBuilder.Entity("PowerOps.Domain.Ticket", b =>
+                {
+                    b.Property<Guid>("AlertId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("NextAttemptUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Number")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.HasKey("AlertId");
+
+                    b.HasIndex("NextAttemptUtc")
+                        .HasDatabaseName("IX_Ticket_Due")
+                        .HasFilter("[State] IN ('ToOpen', 'ToClose')");
+
+                    b.ToTable("Tickets");
+                });
+
+            modelBuilder.Entity("PowerOps.Infrastructure.SimulatedTicket", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsClosed")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Reference")
+                        .IsUnique();
+
+                    b.ToTable("SimulatedTickets");
+                });
+
+            modelBuilder.Entity("PowerOps.Infrastructure.SimulatedTicketSystemSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SimulatedTicketSystem");
+                });
+
             modelBuilder.Entity("PowerOps.Domain.Alert", b =>
                 {
                     b.HasOne("PowerOps.Domain.AlertRule", null)
@@ -821,6 +923,15 @@ namespace PowerOps.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("PowerOps.Domain.AuditRecord", b =>
+                {
+                    b.HasOne("PowerOps.Domain.Site", null)
+                        .WithMany()
+                        .HasForeignKey("SiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PowerOps.Domain.CapacityDay", b =>
                 {
                     b.HasOne("PowerOps.Domain.Site", null)
                         .WithMany()
@@ -990,6 +1101,17 @@ namespace PowerOps.Infrastructure.Migrations
                         .HasForeignKey("SensorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("PowerOps.Domain.Ticket", b =>
+                {
+                    b.HasOne("PowerOps.Domain.Alert", "Alert")
+                        .WithOne()
+                        .HasForeignKey("PowerOps.Domain.Ticket", "AlertId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Alert");
                 });
 
             modelBuilder.Entity("PowerOps.Domain.Alert", b =>

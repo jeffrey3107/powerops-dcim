@@ -1,6 +1,9 @@
 # Source this from bash. Reads the local passwords from the infra repo and exports the settings.
 # Without an infra repo, as in CI, it uses ConnectionStrings__Admin and RabbitMq__* from the environment.
-_infra="${POWEROPS_INFRA:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/powerops-dcim-infra}"
+# Set POWEROPS_INFRA to use a folder somewhere else.
+_beside="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+_infra="${POWEROPS_INFRA:-$_beside/aws-terraform-public/powerops-dcim}"
+if [ -z "${POWEROPS_INFRA:-}" ] && [ ! -f "$_infra/.env" ] && [ -f "$_beside/powerops-dcim-infra/.env" ]; then _infra="$_beside/powerops-dcim-infra"; fi
 if [ -f "$_infra/.env" ]; then
   set -a; . "$_infra/.env"; set +a
   _server="Server=127.0.0.1,${MSSQL_PORT};Database=PowerOps;Encrypt=True;TrustServerCertificate=True"

@@ -8,7 +8,7 @@ using PowerOps.Infrastructure;
 namespace PowerOps.Api.Controllers;
 
 [ApiController, Route("api/v1/sites")]
-public class SitesController(InventoryQueries inventory, PowerQueries power, CapacityQueries capacity) : ControllerBase
+public class SitesController(InventoryQueries inventory, PowerQueries power, CapacityQueries capacity, ForecastQueries forecast) : ControllerBase
 {
     [HttpGet]
     public Task<IReadOnlyList<SiteDto>> List(CancellationToken ct) => inventory.SitesAsync(ct);
@@ -30,6 +30,9 @@ public class SitesController(InventoryQueries inventory, PowerQueries power, Cap
 
     [HttpGet("{siteId:guid}/power-topology")]
     public Task<TopologyDto> Topology(Guid siteId, CancellationToken ct) => capacity.TopologyAsync(siteId, ct);
+
+    [HttpGet("{siteId:guid}/capacity-forecast")]
+    public Task<ForecastDto> Forecast(Guid siteId, CancellationToken ct) => forecast.ForSiteAsync(siteId, ct);
 }
 
 [ApiController, Route("api/v1/racks")]
@@ -106,6 +109,7 @@ public record DemoUserDto(string Name, Role Role);
 public record ScenarioRequest(Guid SensorId, Scenario Scenario);
 public record SimulatorDto(bool Paused);
 public record ReplayDto(int Moved);
+public record TicketSystemDto(TicketSystemMode Mode);
 
 /// <summary>Demo tools. Every route answers 404 unless DemoMode is on.</summary>
 [ApiController, Route("api/v1/demo"), ServiceFilter<DemoOnlyFilter>]
@@ -122,6 +126,20 @@ public class DemoController(ScenarioService scenarios, SimulatorControl simulato
 
     [HttpPut("simulator"), Authorize(Policy = Policies.Administer)]
     public SimulatorDto SetSimulator(SimulatorDto request) { simulator.Paused = request.Paused; return request; }
+
+    [HttpGet("ticket-system"), Authorize(Policy = Policies.Administer)]
+    public async Task<TicketSystemDto> TicketSystem([FromServices] PowerOpsDb db, CancellationToken ct) => new(await SimulatedTicketSystem.ModeAsync(db, ct));
+
+    [HttpPut("ticket-system"), Authorize(Policy = Policies.Administer)]
+    public async Task<TicketSystemDto> SetTicketSystem(TicketSystemDto request, [FromServices] PowerOpsDb db, CancellationToken ct)
+    {
+        if (!Enum.IsDefined(request.Mode)) throw new InvalidRequestException("mode", "mode is not known.");
+        var row = await db.SimulatedTicketSystem.FindAsync([1], ct);
+        if (row is null) db.SimulatedTicketSystem.Add(row = new() { Id = 1 });
+        row.Mode = request.Mode;
+        await db.SaveChangesAsync(ct);
+        return request;
+    }
 
     [HttpGet("pipeline"), Authorize(Policy = Policies.Administer)]
     public Task<PipelineDto> Pipeline(CancellationToken ct) => pipeline.StatusAsync(ct);

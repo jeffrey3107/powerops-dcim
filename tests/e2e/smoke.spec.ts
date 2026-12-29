@@ -1,3 +1,4 @@
+import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 test.beforeEach(({ page }) => { page.on('pageerror', e => { throw e }) })
@@ -61,7 +62,8 @@ test('a breach raises an alert that is acknowledged and then recovers', async ({
   await page.getByRole('button', { name: `Return to normal: ${sensor}` }).click()
   await page.getByRole('link', { name: 'Alerts' }).click()
   await page.getByLabel('Status').selectOption('Recovered')
-  await expect(alert.first()).toContainText('Recovered', { timeout: 30_000 })
+  // The demo data has an older recovered alert for this sensor, but only the new one has a ticket.
+  await expect(alert.filter({ hasText: /SIM-\d+ closed/ })).toContainText('Recovered', { timeout: 45_000 })
 })
 
 test('an invalid reading is set aside with its reason', async ({ page }) => {
@@ -69,4 +71,28 @@ test('an invalid reading is set aside with its reason', async ({ page }) => {
   await page.getByRole('button', { name: 'Send an invalid reading' }).click()
   await expect(page.getByText('unknown sensor')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Try set-aside readings again' })).toBeEnabled()
+})
+
+const pages = [['/overview', 'Ottawa Lab'], ['/power', 'Power path'], ['/racks', 'Racks'], ['/forecast', 'Capacity forecast'], ['/assets', 'Assets'], ['/monitoring', 'Monitoring'], ['/alerts', 'Alerts'], ['/audit', 'Audit'], ['/demo', 'Demo controls']] as const
+for (const look of [{ name: 'light', colorScheme: 'light', width: 1280 }, { name: 'dark', colorScheme: 'dark', width: 1280 }, { name: 'phone', colorScheme: 'light', width: 375 }] as const)
+  test(`every page passes the accessibility rules, ${look.name}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: look.colorScheme })
+    await page.setViewportSize({ width: look.width, height: 800 })
+    const problems: string[] = []
+    for (const [path, heading] of pages) {
+      await page.goto(path)
+      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
+      await expect(page.getByText('Loading')).toHaveCount(0)
+      if (path === '/racks') await page.getByRole('row', { name: /R01/ }).getByRole('button').click()
+      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze()
+      problems.push(...violations.flatMap(v => v.nodes.map(n => `${path} ${v.id}: ${n.html.slice(0, 160)} ${n.any[0]?.message ?? ''}`)))
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) problems.push(`${path} is wider than the screen`)
+    }
+    expect(problems).toEqual([])
+  })
+
+test('the forecast gives a date and says what is made up', async ({ page }) => {
+  await page.goto('/forecast')
+  await expect(page.getByRole('heading', { name: /runs out around/ })).toBeVisible()
+  await expect(page.getByText(/made-up demo data/)).toBeVisible()
 })

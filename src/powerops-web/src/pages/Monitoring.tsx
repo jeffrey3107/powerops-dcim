@@ -3,8 +3,10 @@ import { useState } from 'react'
 import type { PageProps } from '../App'
 import { api } from '../api'
 import { useRefreshMs } from '../live'
-import { SensorChart } from '../charts'
-import { Card, FreshBadge, RANGES, Result, Select, ago, number } from '../ui'
+import { SensorChart } from '../LazyCharts'
+import { Card, FreshBadge, RANGES, Result, Scroll, Select, ago, number } from '../ui'
+
+const protocols = { Modbus: 'Modbus', Snmp: 'SNMP', Bacnet: 'BACnet' }
 
 export function MonitoringPage({ site }: PageProps) {
   const refetchInterval = useRefreshMs()
@@ -27,12 +29,13 @@ export function MonitoringPage({ site }: PageProps) {
         <p className="note">{selected.isStale ? 'Last valid reading' : 'Latest reading'}: {selected.value == null ? 'none' : `${number(selected.value)} ${selected.unit}`}, {ago(selected.observedAtUtc).toLowerCase()}</p>
         <Result query={series}>{s => <SensorChart series={s} />}</Result>
       </Card>}
-      <Card title="All sensors"><div className="scroll"><table>
-        <thead><tr><th>Sensor</th><th className="num">Last value</th><th className="num">Alert threshold</th><th>Last reading</th><th>State</th></tr></thead>
-        <tbody>{list.map(s => <tr key={s.id} aria-selected={s.id === selected?.id}><th scope="row"><button className="link" onClick={() => setPicked(s.id)}>{s.displayName}</button></th>
+      <Card title="All sensors"><Scroll label="All sensors"><table>
+        <thead><tr><th>Sensor</th><th className="num">Last value</th><th className="num">Alert threshold</th><th>Last reading</th><th>Protocol</th><th>State</th></tr></thead>
+        <tbody>{list.map(s => <tr key={s.id} className={s.id === selected?.id ? 'selected' : undefined}><th scope="row"><button className="link" aria-pressed={s.id === selected?.id} onClick={() => setPicked(s.id)}>{s.displayName}</button></th>
           <td className="num">{s.value == null ? 'None' : `${number(s.value)} ${s.unit}`}</td><td className="num">{s.threshold == null ? 'No rule' : `${s.threshold} ${s.unit}`}</td>
-          <td>{ago(s.observedAtUtc)}</td><td><FreshBadge stale={s.isStale} /></td></tr>)}</tbody>
-      </table></div></Card>
+          <td>{ago(s.observedAtUtc)}</td><td>{protocols[s.protocol]}</td><td><FreshBadge stale={s.isStale} /></td></tr>)}</tbody>
+      </table></Scroll>
+      <p className="note">Protocols are simulated. No real devices are contacted.</p></Card>
     </>}</Result>
   </>
 }

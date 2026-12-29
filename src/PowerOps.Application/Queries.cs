@@ -26,9 +26,7 @@ public class PowerQueries(IPowerOpsDb db, SiteScope scope, TimeProvider clock)
             .SelectMany(r => r.Placements)
             .Where(p => p.State == PlacementState.Occupied || p.ReservedUntilUtc > now)
             .SumAsync(p => (decimal?)p.Asset!.RatedPowerKw, ct) ?? 0m;
-        var ups = await db.PowerNodes.AsNoTracking().Where(n => n.SiteId == siteId && n.Kind == PowerNodeKind.Ups).ToListAsync(ct);
-        // Either UPS must be able to carry the whole site alone, so the smaller one is the limit.
-        var usable = ups.Count == 0 ? 0m : ups.Min(n => n.RatedCapacityKw);
+        var usable = await ForecastQueries.UsableKwAsync(db, siteId, ct);
 
         var counts = await db.Alerts.Where(a => a.SiteId == siteId && a.Status != AlertStatus.Recovered)
             .GroupBy(a => a.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
@@ -67,7 +65,7 @@ public class PowerQueries(IPowerOpsDb db, SiteScope scope, TimeProvider clock)
         var rows = await SensorsWithLatest(siteId).ToListAsync(ct);
         return rows.OrderBy(r => r.Sensor.MetricType).ThenBy(r => r.Sensor.DisplayName).Select(r => new SensorDto(
             r.Sensor.Id, r.Sensor.DisplayName, r.Sensor.MetricType, r.Sensor.Unit, r.Latest?.Value, r.Latest?.ObservedAtUtc,
-            IsStale(r, now), thresholds.TryGetValue(r.Sensor.MetricType, out var t) ? t : null, r.Sensor.SimulationMode)).ToList();
+            IsStale(r, now), thresholds.TryGetValue(r.Sensor.MetricType, out var t) ? t : null, r.Sensor.SimulationMode, r.Sensor.Protocol)).ToList();
     }
 
     public async Task<TelemetrySeriesDto> TelemetryAsync(Guid sensorId, DateTime? from, DateTime? to, int? resolution, CancellationToken ct)

@@ -23,6 +23,8 @@ public interface IPowerOpsDb
     DbSet<AlertEvent> AlertEvents { get; }
     DbSet<AuditRecord> AuditRecords { get; }
     DbSet<OutboxMessage> Outbox { get; }
+    DbSet<Ticket> Tickets { get; }
+    DbSet<CapacityDay> CapacityDays { get; }
 
     Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct);
 

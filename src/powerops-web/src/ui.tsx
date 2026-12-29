@@ -5,6 +5,8 @@ import type { AlertStatus, AssetStatus, Severity } from './api'
 export const number = (value: number | null | undefined, digits = 1) =>
   value == null ? 'Unavailable' : value.toLocaleString('en-CA', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 
+/** A plain date from the API. Read as UTC so it never moves to the day before. */
+export const day = (date: string | number) => new Date(date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 export const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-CA', { hour: '2-digit', minute: '2-digit', hour12: false })
 export const dateTime = (iso: string) => new Date(iso).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
 
@@ -40,6 +42,10 @@ export function Result<T>({ query, children }: { query: UseQueryResult<T>; child
 
 export const Card = ({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) =>
   <section className="card"><header><h2>{title}</h2>{aside}</header>{children}</section>
+
+/** Wide content scrolls inside its card. It takes focus so that arrow keys can scroll it too. */
+export const Scroll = ({ label, short, children }: { label: string; short?: boolean; children: ReactNode }) =>
+  <div className={short ? 'scroll short' : 'scroll'} role="region" aria-label={label} tabIndex={0}>{children}</div>
 
 export const Select = ({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) =>
   <label className="field"><span>{label}</span><select value={value} onChange={e => onChange(e.target.value)}>

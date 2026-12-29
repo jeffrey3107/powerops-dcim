@@ -94,6 +94,7 @@ public class TelemetryIngestion(IPowerOpsDb db, TimeProvider clock, ILogger<Tele
                 case AlertDecision.Open:
                     var opened = Alert.Open(sensor, rule, r.Value, r.ObservedAtUtc);
                     db.Alerts.Add(opened);
+                    db.Tickets.Add(new Ticket { AlertId = opened.Id, NextAttemptUtc = clock.GetUtcNow().UtcDateTime });
                     Notify("alert.opened", opened);
                     log.LogWarning("Alert opened for {Sensor} at {Value} {Unit}", sensor.DisplayName, r.Value, sensor.Unit);
                     break;
@@ -104,6 +105,9 @@ public class TelemetryIngestion(IPowerOpsDb db, TimeProvider clock, ILogger<Tele
                     active!.Recover(r.Value, sensor.Unit, r.ObservedAtUtc);
                     // The alert is already tracked, so new events must be added explicitly.
                     db.AlertEvents.AddRange(active.Events);
+                    var now = clock.GetUtcNow().UtcDateTime;
+                    await db.Tickets.Where(t => t.AlertId == active.Id)
+                        .ExecuteUpdateAsync(s => s.SetProperty(t => t.State, TicketState.ToClose).SetProperty(t => t.NextAttemptUtc, now), ct);
                     Notify("alert.recovered", active);
                     log.LogInformation("Alert recovered for {Sensor}", sensor.DisplayName);
                     break;

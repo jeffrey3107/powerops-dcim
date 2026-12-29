@@ -10,6 +10,8 @@ public class DomainExceptionHandler(IProblemDetailsService problems) : IExceptio
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext http, Exception exception, CancellationToken ct)
     {
+        // The browser left before the answer was ready. SQL Server reports that as an error, but nothing failed.
+        if (http.RequestAborted.IsCancellationRequested) return true;
         ProblemDetails? problem = exception switch
         {
             NotFoundException e => new() { Status = 404, Title = "Not found", Detail = e.Message },

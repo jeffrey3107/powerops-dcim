@@ -17,6 +17,8 @@ erDiagram
   SENSOR ||--o{ ALERT : raises
   ALERT_RULE ||--o{ ALERT : defines
   ALERT ||--o{ ALERT_EVENT : history
+  ALERT ||--o| TICKET : "is tracked by"
+  SITE ||--o{ CAPACITY_DAY : "records daily"
   SITE ||--o{ AUDIT_RECORD : logs
 ```
 
@@ -32,6 +34,8 @@ Times are UTC. Power, energy inputs, temperature and weight use `decimal(12,3)`.
 | Asset ids are unique within a site | Unique `(SiteId, ExternalId)`, also used for paging |
 | Reset level is below the threshold | `CK_AlertRule_Policy` |
 | Nothing is deleted by cascade | Every foreign key restricts deletes |
+| One ticket per alert | The alert id is the primary key of `Tickets` |
+| One capacity record per site and day | Primary key `(SiteId, Day)` |
 | A retry cannot book twice | Unique `(SiteId, RequestedBy, IdempotencyKey)` on reservations |
 
 **Enforced by the application, not the database:** overlapping placements. The unique `(RackId, StartU)` index only stops two devices starting at the same U. `ReservationService` does the full check while it holds the site lock, so anything else that writes placements must take that lock too.
@@ -39,6 +43,10 @@ Times are UTC. Power, energy inputs, temperature and weight use `decimal(12,3)`.
 ## Reservations
 
 `RackReservation` is the lasting record. The `Placement` with the same id holds the space and is deleted when the reservation is cancelled or expires. Expired bookings are ignored by reads at once, and released by the next booking in that site or by a 30-second sweep.
+
+## Pretend outside system
+
+`SimulatedTickets` and `SimulatedTicketSystem` stand in for a ticketing product. PowerOps never reads them for its own decisions, only through `ITicketSystem`.
 
 ## Main index
 

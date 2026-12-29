@@ -30,6 +30,8 @@ public class AuthorizationTests(AppFixture app)
         { "GET", "demo/pipeline", "Administrator" },
         { "POST", "demo/pipeline/invalid-reading", "Administrator" },
         { "POST", "demo/pipeline/replay", "Administrator" },
+        { "GET", "demo/ticket-system", "Administrator" },
+        { "PUT", "demo/ticket-system", "Administrator" },
         { "GET", $"audit?siteId={Ottawa}", "Administrator" },
     };
 
@@ -64,7 +66,7 @@ public class AuthorizationTests(AppFixture app)
     [Fact]
     public async Task Racks_topology_and_reservations_of_another_site_look_like_they_do_not_exist()
     {
-        foreach (var path in new[] { $"sites/{Ottawa}/power-topology", $"racks/{OttawaRack}", $"racks/{OttawaRack}/capacity" })
+        foreach (var path in new[] { $"sites/{Ottawa}/power-topology", $"sites/{Ottawa}/capacity-forecast", $"racks/{OttawaRack}", $"racks/{OttawaRack}/capacity" })
         {
             Assert.Equal((path, HttpStatusCode.NotFound), (path, (await app.As("viewer.west").GetAsync("/api/v1/" + path)).StatusCode));
             Assert.Equal((path, HttpStatusCode.OK), (path, (await app.As("operator.ottawa").GetAsync("/api/v1/" + path)).StatusCode));

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { App } from '../App'
@@ -16,7 +16,7 @@ vi.mock('@microsoft/signalr', () => {
   return { HubConnectionBuilder, HubConnectionState: { Disconnected: 'Disconnected' }, LogLevel: { None: 6 } }
 })
 
-import { setApiUser, type Alert, type Overview, type RackDetail } from '../api'
+import { setApiUser, type Alert, type Forecast, type Overview, type RackDetail } from '../api'
 
 const sites = [{ id: 'ott', name: 'Ottawa Lab', region: 'East', timezone: 'UTC' }, { id: 'wst', name: 'West Lab', region: 'West', timezone: 'UTC' }]
 const now = new Date().toISOString()
@@ -25,7 +25,7 @@ const overview = (id: string, it: number, pue: number | null = 1.5, coverage = 1
   energy: { fromUtc: now, toUtc: now, facilityKwh: 150, itKwh: pue ? 100 : null, pue, coverageRatio: coverage, isComplete: coverage >= 0.95 },
   capacity: { allocatedKw: 30, usableKw: 40, headroomKw: 10, basis: '' }, alerts: { open: 1, acknowledged: 0 }, freshness: { sensors: 12, stale: 0 },
 })
-const alert: Alert = { id: 'a1', siteId: 'ott', sensorId: 's1', summary: 'R02 inlet at or above 32 °C', severity: 'Critical', status: 'Open', firstSeenUtc: now, lastSeenUtc: now, lastValue: 34.5, unit: '°C' }
+const alert: Alert = { id: 'a1', siteId: 'ott', sensorId: 's1', summary: 'R02 inlet at or above 32 °C', severity: 'Critical', status: 'Open', firstSeenUtc: now, lastSeenUtc: now, lastValue: 34.5, unit: '°C', ticket: { number: 'SIM-1001', state: 'Open', failedAttempts: 0, lastError: null } }
 
 type Handler = (url: string, init: RequestInit) => unknown
 let handler: Handler
@@ -235,4 +235,39 @@ test('the queue panel lists set-aside readings and sends them again', async () =
   await userEvent.click(screen.getByRole('button', { name: 'Try set-aside readings again' }))
   expect(await screen.findByText(/Sent 1 again/)).toBeInTheDocument()
   await waitFor(() => expect(screen.queryByText('unknown sensor')).not.toBeInTheDocument())
+})
+
+test('an alert shows its ticket, and why a ticket is late', async () => {
+  show('/alerts')
+  expect(await screen.findByText('SIM-1001 open')).toBeInTheDocument()
+  cleanup()
+  handler = (url, init) => url.includes('/alerts?')
+    ? { items: [{ ...alert, ticket: { number: null, state: 'ToOpen', failedAttempts: 2, lastError: 'The ticketing system is not available.' } }], total: 1, pageNumber: 1, pageSize: 20 } : base(url, init)
+  show('/alerts')
+  expect(await screen.findByText('Opening, retrying')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: alert.summary }))
+  expect(await screen.findByText(/Tried 2 times/)).toBeInTheDocument()
+})
+
+const forecast = (trend: Forecast['trend'], designKw = 29): Forecast => ({ days: [{ day: '2026-12-28', designKw, isSynthetic: true }, { day: '2026-12-29', designKw, isSynthetic: false }], usableKw: 40, minimumDays: 14, assumptions: [], trend })
+const trend = { kwPerDay: 0.1, lineTodayKw: 29, fullOn: '2027-04-18', earliest: '2027-04-10', latest: '2027-04-27', rSquared: 0.98 }
+test.each([
+  ['a date', forecast(trend), /runs out around Apr.* 18, 2027/],
+  ['too little history', forecast(null), /At least 14 days of history are needed for a forecast. There are 2/],
+  ['no growth', forecast({ ...trend, kwPerDay: 0, fullOn: null }), /not growing/],
+  ['already full', forecast({ ...trend, fullOn: '2026-12-29' }, 41), /already reached/],
+])('the forecast explains %s and says which days are made up', async (_, data, text) => {
+  handler = (url, init) => url.includes('/capacity-forecast') ? data : base(url, init)
+  show('/forecast')
+  expect(await screen.findByRole('heading', { name: text })).toBeInTheDocument()
+  expect(screen.getByText(/1 of these 2 days are made-up demo data/)).toBeInTheDocument()
+})
+
+test('changing page names the tab and moves focus to the content', async () => {
+  show('/overview')
+  await tile('IT power now')
+  await userEvent.click(screen.getByRole('link', { name: 'Alerts' }))
+  await screen.findByRole('heading', { name: 'Alerts' })
+  expect(document.title).toBe('Alerts | PowerOps DCIM')
+  expect(screen.getByRole('main')).toHaveFocus()
 })

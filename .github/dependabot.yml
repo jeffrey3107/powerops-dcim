@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directories: ["/"]
+    schedule: { interval: monthly }
+    groups: { all: { patterns: ["*"] } }
+  - package-ecosystem: npm
+    directories: ["/src/powerops-web", "/tests/e2e"]
+    schedule: { interval: monthly }
+    groups: { all: { patterns: ["*"] } }
+  - package-ecosystem: github-actions
+    directories: ["/"]
+    schedule: { interval: monthly }
+    groups: { all: { patterns: ["*"] } }

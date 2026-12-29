@@ -18,6 +18,10 @@ public static class Setup
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<TelemetryIngestion>();
         services.AddScoped<ReservationExpiry>();
+        services.AddScoped<SitePower>();
+        services.AddScoped<CapacityRecorder>();
+        services.AddScoped<TicketSync>();
+        services.AddSingleton<ITicketSystem, SimulatedTicketSystem>();
 
         var rabbit = RabbitSettings.From(config);
         services.AddSingleton(rabbit);
@@ -35,6 +39,8 @@ public static class Setup
         services.AddHostedService(sp => sp.GetRequiredService<TelemetryTicker>());
         services.AddHostedService<OutboxDispatcher>();
         services.AddHostedService<ReservationSweeper>();
+        services.AddHostedService<TicketWorker>();
+        services.AddHostedService<CapacityWorker>();
         return services;
     }
 }

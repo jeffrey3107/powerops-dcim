@@ -60,7 +60,7 @@ public class BrokerTests(BrokerFixture app) : IDisposable
         // Event ids are unique in the table, so an equal count means each was stored exactly once.
         Assert.Equal(rounds * perRound, await StoredAsync(sensor));
         var alert = await db.Alerts.SingleAsync(a => a.SensorId == sensor.Id);
-        Assert.Equal(1, await db.Outbox.CountAsync(m => m.Resource == $"alert/{alert.Id}"));
+        Assert.Equal(1, await db.Outbox.CountAsync(m => m.Resource == $"alert/{alert.Id}" && m.EventType == "alert.opened"));
         Assert.Equal(start.AddSeconds(rounds * perRound - 1), (await db.LatestMeasurements.SingleAsync(l => l.SensorId == sensor.Id)).ObservedAtUtc, TimeSpan.FromMilliseconds(1));
         await worker.StopAsync();
     }

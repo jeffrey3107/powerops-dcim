@@ -9,7 +9,7 @@ const RETRY_MS = 5_000
 const affected: Record<string, string[]> = {
   telemetry: ['overview', 'energy', 'racks', 'rack', 'sensors', 'telemetry', 'topology'],
   alert: ['alerts', 'alert-events', 'overview', 'audit'],
-  reservation: ['racks', 'rack', 'assets', 'overview', 'topology', 'audit'],
+  reservation: ['racks', 'rack', 'assets', 'overview', 'topology', 'forecast', 'audit'],
 }
 
 const Connected = createContext(false)

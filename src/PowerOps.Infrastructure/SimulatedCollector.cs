@@ -18,7 +18,7 @@ public class SimulatorControl
 /// Plays the part of a site collector: every few seconds it reads each fake sensor and hands the readings over.
 /// Rounds that cannot be delivered wait in memory and are sent in order later, as a real field collector would do.
 /// </summary>
-public class SimulatedCollector(IServiceScopeFactory scopes, SimulatorControl control, IReadingSink sink, TimeProvider clock, ILogger<SimulatedCollector> log) : BackgroundService
+public class SimulatedCollector(IServiceScopeFactory scopes, SimulatorControl control, IEnumerable<IDeviceAdapter> adapters, SimulatedPlant plant, IReadingSink sink, TimeProvider clock, ILogger<SimulatedCollector> log) : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
     /// <summary>Ten minutes. Bounded, so a long outage loses the oldest rounds instead of using up memory.</summary>
@@ -49,9 +49,23 @@ public class SimulatedCollector(IServiceScopeFactory scopes, SimulatorControl co
         // Real sensors keep measuring when the database is away, so fall back to the last known list.
         try { _known = await LoadAsync(ct); }
         catch (Exception) when (_known is not null && !ct.IsCancellationRequested) { }
-        var (sensors, rules) = _known!.Value;
-        return sensors.Select(s => SimulatedSignal.ReadingAt(s, rules.FirstOrDefault(r => r.SiteId == s.SiteId && r.MetricType == s.MetricType), now))
-            .OfType<Reading>().ToList();
+        (var sensors, plant.Rules) = _known!.Value;
+        return await ReadAllAsync(adapters, sensors, now, log, ct);
+    }
+
+    /// <summary>One failing protocol must not cost the others their readings.</summary>
+    public static async Task<IReadOnlyList<Reading>> ReadAllAsync(IEnumerable<IDeviceAdapter> adapters, IReadOnlyList<Sensor> sensors, DateTime atUtc, ILogger log, CancellationToken ct)
+    {
+        var rounds = await Task.WhenAll(adapters.Select(async adapter =>
+        {
+            try { return await adapter.ReadAsync(sensors.Where(s => s.Protocol == adapter.Protocol).ToList(), atUtc, ct).WaitAsync(TimeSpan.FromSeconds(3), ct); }
+            catch (Exception e) when (!ct.IsCancellationRequested)
+            {
+                log.LogWarning(e, "Reading {Protocol} devices failed", adapter.Protocol);
+                return [];
+            }
+        }));
+        return rounds.SelectMany(r => r).ToList();
     }
 
     private async Task<(List<Sensor>, List<AlertRule>)> LoadAsync(CancellationToken ct)

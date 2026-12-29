@@ -33,7 +33,7 @@ export interface Asset {
 }
 export interface Sensor {
   id: string; displayName: string; metricType: string; unit: string; value: number | null; observedAtUtc: string | null
-  isStale: boolean; threshold: number | null; simulationMode: 'Normal' | 'Breach' | 'Suppressed'
+  isStale: boolean; threshold: number | null; simulationMode: 'Normal' | 'Breach' | 'Suppressed'; protocol: 'Modbus' | 'Snmp' | 'Bacnet'
 }
 export interface TelemetrySeries {
   sensorId: string; displayName: string; unit: string; resolutionSeconds: number; threshold: number | null
@@ -41,7 +41,14 @@ export interface TelemetrySeries {
 }
 export interface Alert {
   id: string; siteId: string; sensorId: string; summary: string; severity: Severity; status: AlertStatus
-  firstSeenUtc: string; lastSeenUtc: string; lastValue: number; unit: string
+  firstSeenUtc: string; lastSeenUtc: string; lastValue: number; unit: string; ticket: Ticket | null
+}
+export interface Ticket { number: string | null; state: 'ToOpen' | 'Open' | 'ToClose' | 'Closed'; failedAttempts: number; lastError: string | null }
+export type TicketSystemMode = 'Working' | 'Down' | 'LosesReplies'
+/** Days are plain dates such as 2026-12-29, without a time zone. */
+export interface Forecast {
+  days: { day: string; designKw: number; isSynthetic: boolean }[]; usableKw: number; minimumDays: number; assumptions: string[]
+  trend: { kwPerDay: number; lineTodayKw: number; fullOn: string | null; earliest: string | null; latest: string | null; rSquared: number } | null
 }
 export interface AlertEvent { transition: string; timestampUtc: string; actor: string; reason: string | null }
 export interface Placement {
@@ -105,6 +112,7 @@ export const api = {
   racks: (siteId: string) => request<Page<Rack>>(`/sites/${siteId}/racks`),
   rack: (id: string) => request<RackDetail>(`/racks/${id}`),
   topology: (siteId: string) => request<Topology>(`/sites/${siteId}/power-topology`),
+  forecast: (siteId: string) => request<Forecast>(`/sites/${siteId}/capacity-forecast`),
   reserve: (rackId: string, body: ReserveRequest, key: string) => request<{ id: string }>(`/racks/${rackId}/reservations`, { method: 'POST', body, headers: { 'Idempotency-Key': key } }),
   cancelReservation: (id: string) => request<void>(`/reservations/${id}`, { method: 'DELETE' }),
   audit: (p: { siteId: string; action?: string; page?: number }) => request<Page<AuditRecord>>(`/audit?${query({ ...p, pageSize: 20 })}`),
@@ -116,6 +124,8 @@ export const api = {
   acknowledge: (id: string, reason: string) => request<Alert>(`/alerts/${id}/acknowledgements`, { method: 'POST', body: { reason } }),
   scenario: (sensorId: string, scenario: Scenario) => request<{ message: string }>('/demo/scenarios', { method: 'POST', body: { sensorId, scenario } }),
   simulator: () => request<{ paused: boolean }>('/demo/simulator'),
+  ticketSystem: () => request<{ mode: TicketSystemMode }>('/demo/ticket-system'),
+  setTicketSystem: (mode: TicketSystemMode) => request<{ mode: TicketSystemMode }>('/demo/ticket-system', { method: 'PUT', body: { mode } }),
   pipeline: () => request<Pipeline>('/demo/pipeline'),
   sendInvalidReading: () => request<void>('/demo/pipeline/invalid-reading', { method: 'POST' }),
   replayDeadLetters: () => request<{ moved: number }>('/demo/pipeline/replay', { method: 'POST' }),

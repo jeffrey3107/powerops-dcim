@@ -1,19 +1,40 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { Suspense, lazy, useEffect, useRef, useState, type ComponentType } from 'react'
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { api, setApiUser, type DemoUser, type Role, type Site } from './api'
 import { LiveBadge, LiveUpdates } from './live'
-import { AlertsPage } from './pages/Alerts'
-import { AssetsPage } from './pages/Assets'
-import { AuditPage } from './pages/Audit'
-import { DemoPage } from './pages/Demo'
-import { MonitoringPage } from './pages/Monitoring'
-import { OverviewPage } from './pages/Overview'
-import { PowerPage } from './pages/Power'
-import { RacksPage } from './pages/Racks'
 import { Result, Select } from './ui'
 
 export interface PageProps { site: Site; role: Role }
+
+// Each page is downloaded when it is first opened.
+const page = <K extends string>(name: K, load: () => Promise<Record<K, ComponentType<PageProps>>>) => lazy(() => load().then(m => ({ default: m[name] })))
+const pages: { path: string; title: string; Page: ComponentType<PageProps>; adminOnly?: true }[] = [
+  { path: '/overview', title: 'Overview', Page: page('OverviewPage', () => import('./pages/Overview')) },
+  { path: '/power', title: 'Power path', Page: page('PowerPage', () => import('./pages/Power')) },
+  { path: '/racks', title: 'Racks', Page: page('RacksPage', () => import('./pages/Racks')) },
+  { path: '/forecast', title: 'Forecast', Page: page('ForecastPage', () => import('./pages/Forecast')) },
+  { path: '/assets', title: 'Assets', Page: page('AssetsPage', () => import('./pages/Assets')) },
+  { path: '/monitoring', title: 'Monitoring', Page: page('MonitoringPage', () => import('./pages/Monitoring')) },
+  { path: '/alerts', title: 'Alerts', Page: page('AlertsPage', () => import('./pages/Alerts')) },
+  { path: '/audit', title: 'Audit', Page: page('AuditPage', () => import('./pages/Audit')), adminOnly: true },
+  { path: '/demo', title: 'Demo controls', Page: page('DemoPage', () => import('./pages/Demo')), adminOnly: true },
+]
+
+/** Names the tab, and moves the keyboard and screen reader to the new page, as a full page load would. */
+function usePageChange() {
+  const { pathname } = useLocation()
+  const main = useRef<HTMLElement>(null)
+  const previous = useRef(pathname)
+  useEffect(() => {
+    const title = pages.find(p => p.path === pathname)?.title
+    document.title = title ? `${title} | PowerOps DCIM` : 'PowerOps DCIM'
+    // The redirect from / to /overview is not a page change by the user.
+    if (previous.current !== pathname && previous.current !== '/') main.current?.focus()
+    previous.current = pathname
+  }, [pathname])
+  return main
+}
 
 export function App() {
   const client = useQueryClient()
@@ -22,6 +43,8 @@ export function App() {
   const [siteId, setSiteId] = useState('')
   const sites = useQuery({ queryKey: ['sites', userName], queryFn: api.sites })
   const user = users.data?.find(u => u.name === userName)
+  const allowed = pages.filter(p => !p.adminOnly || user?.role === 'Administrator')
+  const main = usePageChange()
 
   const switchUser = (name: string) => {
     setApiUser(name)
@@ -31,15 +54,10 @@ export function App() {
   }
 
   return <div className="shell">
+    <a className="skip" href="#main">Skip to content</a>
     <nav aria-label="Main">
       <strong className="brand">PowerOps <span>DCIM</span></strong>
-      <NavLink to="/overview">Overview</NavLink>
-      <NavLink to="/power">Power path</NavLink>
-      <NavLink to="/racks">Racks</NavLink>
-      <NavLink to="/assets">Assets</NavLink>
-      <NavLink to="/monitoring">Monitoring</NavLink>
-      <NavLink to="/alerts">Alerts</NavLink>
-      {user?.role === 'Administrator' && <><NavLink to="/audit">Audit</NavLink><NavLink to="/demo">Demo controls</NavLink></>}
+      {allowed.map(p => <NavLink key={p.path} to={p.path}>{p.title}</NavLink>)}
       <p>Simulated data only. No real equipment is connected.</p>
     </nav>
     <Result query={sites}>{list => {
@@ -50,17 +68,10 @@ export function App() {
           <LiveBadge />
           <Select label="Demo user" value={userName} onChange={switchUser} options={(users.data ?? [{ name: userName } as DemoUser]).map(u => [u.name, u.role ? `${u.name} (${roleName[u.role]})` : u.name])} />
         </header>
-        <main>{!site || !user ? <p className="quiet">{site ? 'Loading…' : 'No sites are assigned to this user.'}</p> :
+        <main id="main" ref={main} tabIndex={-1}>{!site || !user ? <p className="quiet">{site ? 'Loading…' : 'No sites are assigned to this user.'}</p> :
           // Remounting on site or user change clears page state such as filters and open rows.
           <Routes key={`${user.name}/${site.id}`}>
-            <Route path="/overview" element={<OverviewPage site={site} role={user.role} />} />
-            <Route path="/power" element={<PowerPage site={site} role={user.role} />} />
-            <Route path="/racks" element={<RacksPage site={site} role={user.role} />} />
-            <Route path="/assets" element={<AssetsPage site={site} role={user.role} />} />
-            <Route path="/monitoring" element={<MonitoringPage site={site} role={user.role} />} />
-            <Route path="/alerts" element={<AlertsPage site={site} role={user.role} />} />
-            {user.role === 'Administrator' && <Route path="/audit" element={<AuditPage site={site} role={user.role} />} />}
-            {user.role === 'Administrator' && <Route path="/demo" element={<DemoPage site={site} role={user.role} />} />}
+            {allowed.map(({ path, Page }) => <Route key={path} path={path} element={<Suspense fallback={<p className="quiet" role="status">Loading…</p>}><Page site={site} role={user.role} /></Suspense>} />)}
             <Route path="*" element={<Navigate to="/overview" replace />} />
           </Routes>}
         </main>

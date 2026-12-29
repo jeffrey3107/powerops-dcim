@@ -27,6 +27,10 @@ public class PowerOpsDb(DbContextOptions<PowerOpsDb> options) : DbContext(option
     public DbSet<AlertEvent> AlertEvents => Set<AlertEvent>();
     public DbSet<AuditRecord> AuditRecords => Set<AuditRecord>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
+    public DbSet<Ticket> Tickets => Set<Ticket>();
+    public DbSet<CapacityDay> CapacityDays => Set<CapacityDay>();
+    public DbSet<SimulatedTicket> SimulatedTickets => Set<SimulatedTicket>();
+    public DbSet<SimulatedTicketSystemSetting> SimulatedTicketSystem => Set<SimulatedTicketSystemSetting>();
 
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct) => Database.BeginTransactionAsync(ct);
 
@@ -105,6 +109,25 @@ public class PowerOpsDb(DbContextOptions<PowerOpsDb> options) : DbContext(option
             // Holds only unsent rows, so finding work stays cheap as history grows.
             e.HasIndex(x => x.Id).HasFilter("[ProcessedUtc] IS NULL").HasDatabaseName("IX_Outbox_Pending");
         });
+        b.Entity<Ticket>(e =>
+        {
+            // One ticket per alert, enforced by the key.
+            e.HasKey(x => x.AlertId);
+            e.HasOne(x => x.Alert).WithOne().HasForeignKey<Ticket>(x => x.AlertId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.NextAttemptUtc).HasFilter("[State] IN ('ToOpen', 'ToClose')").HasDatabaseName("IX_Ticket_Due");
+        });
+        b.Entity<CapacityDay>(e =>
+        {
+            e.HasKey(x => new { x.SiteId, x.Day });
+            e.HasOne<Site>().WithMany().HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<SimulatedTicket>(e =>
+        {
+            e.Ignore(x => x.Number);
+            e.Property(x => x.Title).HasMaxLength(300);
+            e.HasIndex(x => x.Reference).IsUnique();
+        });
+        b.Entity<SimulatedTicketSystemSetting>(e => e.Property(x => x.Id).ValueGeneratedNever());
         b.Entity<PowerNode>(e =>
         {
             e.HasOne<Site>().WithMany().HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);

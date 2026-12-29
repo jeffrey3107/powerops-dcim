@@ -11,6 +11,9 @@ public enum SampleQuality { Good, Suspect }
 public enum AlertSeverity { Warning, Critical }
 public enum AlertStatus { Open, Acknowledged, Recovered }
 
+/// <summary>How a device is read. The adapters for all of them are simulated.</summary>
+public enum DeviceProtocol { Modbus, Snmp, Bacnet }
+
 /// <summary>How the simulator treats a sensor. Persisted so a scenario survives a restart.</summary>
 public enum SimulationMode { Normal, Breach, Suppressed }
 
@@ -108,6 +111,7 @@ public class Sensor
     public Guid? RackId { get; set; }
     public Guid? NodeId { get; set; }
     public MetricType MetricType { get; set; }
+    public DeviceProtocol Protocol { get; set; }
     public required string Unit { get; set; }
     public required string DisplayName { get; set; }
     public int ExpectedIntervalSeconds { get; set; }

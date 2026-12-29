@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { PageProps } from '../App'
-import { api, type Scenario } from '../api'
+import { api, type Scenario, type TicketSystemMode } from '../api'
 import { useRefreshMs } from '../live'
-import { Badge, Card, Result, dateTime, number } from '../ui'
+import { Badge, Card, Result, Scroll, Select, dateTime, number } from '../ui'
 
 function PipelineCard() {
   const client = useQueryClient()
@@ -30,6 +30,18 @@ function PipelineCard() {
     </>}</Result></Card>
 }
 
+const modes: [TicketSystemMode, string][] = [['Working', 'Working'], ['Down', 'Down'], ['LosesReplies', 'Creates tickets but loses the reply']]
+
+function TicketSystemCard() {
+  const client = useQueryClient()
+  const system = useQuery({ queryKey: ['ticket-system'], queryFn: api.ticketSystem })
+  const set = useMutation({ mutationFn: api.setTicketSystem, onSuccess: data => client.setQueryData(['ticket-system'], data) })
+  return <Card title="Ticketing system"><Result query={system}>{s => <>
+    <Select label="Simulated condition" value={s.mode} onChange={v => set.mutate(v as TicketSystemMode)} options={modes} />
+    <p className="note">Each alert opens one ticket and closes it on recovery. Failed calls are retried with the same reference, so a lost reply never makes a second ticket.</p>
+    {set.isError && <p className="notice" role="alert">{set.error.message}</p>}</>}</Result></Card>
+}
+
 export function DemoPage({ site }: PageProps) {
   const refetchInterval = useRefreshMs()
   const client = useQueryClient()
@@ -50,9 +62,10 @@ export function DemoPage({ site }: PageProps) {
       <button disabled={toggle.isPending} onClick={() => toggle.mutate(!s.paused)}>{s.paused ? 'Start simulator' : 'Pause simulator'}</button></div>}</Result>
       {toggle.isError && <p className="notice" role="alert">{toggle.error.message}</p>}</Card>
     <PipelineCard />
+    <TicketSystemCard />
     <Card title={`Sensors with alert rules at ${site.name}`}>
       <div aria-live="polite">{run.isSuccess && <p className="notice ok">{run.data.message}</p>}{run.isError && <p className="notice">{run.error.message}</p>}</div>
-      <Result query={sensors}>{list => <div className="scroll"><table>
+      <Result query={sensors}>{list => <Scroll label="Sensors with alert rules"><table>
         <thead><tr><th>Sensor</th><th className="num">Last value</th><th className="num">Threshold</th><th>Simulating</th><th>Actions</th></tr></thead>
         <tbody>{list.filter(s => s.threshold != null).map(s => <tr key={s.id}><th scope="row">{s.displayName}</th>
           <td className="num">{s.value == null ? 'None' : `${number(s.value)} ${s.unit}`}</td><td className="num">{s.threshold} {s.unit}</td>
@@ -60,7 +73,7 @@ export function DemoPage({ site }: PageProps) {
           <td><div className="actions">{s.simulationMode === 'Normal'
             ? <>{act(s.id, 'Breach', 'Start breach', s.displayName)}{act(s.id, 'Stale', 'Stop reporting', s.displayName)}</>
             : act(s.id, 'Recover', 'Return to normal', s.displayName)}{act(s.id, 'Replay', 'Resend last reading', s.displayName)}</div></td></tr>)}</tbody>
-      </table></div>}</Result>
+      </table></Scroll>}</Result>
     </Card>
   </>
 }

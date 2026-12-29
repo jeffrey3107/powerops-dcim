@@ -9,6 +9,7 @@ Base path `/api/v1`. Send `X-Demo-User: admin` (development only). The full sche
 | GET | `/sites/{id}/energy?from=&to=` | Energy totals and chart points. Missing data is `null` |
 | GET | `/sites/{id}/racks?page=&pageSize=` | Space and power per rack |
 | GET | `/sites/{id}/power-topology` | Design load per node, normally and with each feed lost. `null` means no supply |
+| GET | `/sites/{id}/capacity-forecast` | Design load per day for 90 days, and the projected line. `trend` is `null` with under 14 days |
 | GET | `/racks/{id}` | Placements and capacity |
 | GET | `/racks/{id}/capacity` | Capacity only |
 | POST | `/racks/{id}/reservations` | Capacity planner or administrator. Needs an `Idempotency-Key` header |
@@ -16,13 +17,14 @@ Base path `/api/v1`. Send `X-Demo-User: admin` (development only). The full sche
 | GET | `/sites/{id}/sensors` | Latest value and freshness |
 | GET | `/sensors/{id}/telemetry?from=&to=&resolution=` | At most 24 hours and 1,500 points |
 | GET | `/assets?siteId=&cursor=&limit=&search=&type=&status=` | Pass `nextCursor` back as `cursor` |
-| GET | `/alerts?siteId=&status=&severity=&page=&pageSize=` | Newest first |
+| GET | `/alerts?siteId=&status=&severity=&page=&pageSize=` | Newest first. `ticket` has the number, state and last error, or is `null` for alerts from before ticketing |
 | GET | `/alerts/{id}/events` | History |
 | POST | `/alerts/{id}/acknowledgements` | Operator or administrator. Body `{"reason": "..."}` |
 | GET | `/audit?siteId=&action=&page=&pageSize=` | Administrator. `action` matches the start, such as `reservation` |
 | GET | `/demo/users` | Demo identities. No sign-in needed |
 | POST | `/demo/scenarios` | Administrator. Body `{"sensorId": "...", "scenario": "Breach"}`. Also `Recover`, `Stale`, `Replay` |
 | GET, PUT | `/demo/simulator` | Administrator. `{"paused": true}` |
+| GET, PUT | `/demo/ticket-system` | Administrator. `{"mode": "Down"}`. Also `Working`, `LosesReplies` |
 
 `from` and `to` default to the last 4 hours. Page sizes go up to 100.
 

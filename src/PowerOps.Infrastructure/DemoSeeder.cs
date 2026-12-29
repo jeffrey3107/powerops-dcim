@@ -33,7 +33,43 @@ public class DemoSeeder(PowerOpsDb db, TimeProvider clock)
             await db.SaveChangesAsync(ct);
         }
         await RecordSeededReservationsAsync(now, ct);
+        await AddMissingTicketsAsync(now, ct);
+        await AddCapacityHistoryAsync(now, ct);
         await FillHistoryAsync(now, ct);
+    }
+
+    /// <summary>Alerts that were active before ticketing existed get a ticket like any other.</summary>
+    private async Task AddMissingTicketsAsync(DateTime now, CancellationToken ct)
+    {
+        var alerts = await db.Alerts.Where(a => a.Status != AlertStatus.Recovered && !db.Tickets.Any(t => t.AlertId == a.Id)).Select(a => a.Id).ToListAsync(ct);
+        db.Tickets.AddRange(alerts.Select(id => new Ticket { AlertId = id, NextAttemptUtc = now }));
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static DeviceProtocol ProtocolFor(MetricType metric) => metric switch
+    {
+        MetricType.InletTemperature => DeviceProtocol.Bacnet,
+        MetricType.PduPower or MetricType.RackPower => DeviceProtocol.Snmp,
+        _ => DeviceProtocol.Modbus,
+    };
+
+    /// <summary>Ninety days of growth that end at today's real design load, in steps, as equipment arrives in batches.</summary>
+    private async Task AddCapacityHistoryAsync(DateTime now, CancellationToken ct)
+    {
+        const int length = 90;
+        var today = DateOnly.FromDateTime(now);
+        foreach (var (siteId, startShare) in new[] { (OttawaId, 0.72m), (WestId, 0.86m) })
+        {
+            if (await db.CapacityDays.AnyAsync(d => d.SiteId == siteId && d.IsSynthetic, ct)) continue;
+            var kw = (await new SitePower(db).LoadAsync(siteId, now, ct)).RackKw.Values.Sum();
+            for (var ago = length; ago > 0; ago--)
+            {
+                var share = startShare + (1 - startShare) * (length - ago) / length;
+                db.CapacityDays.Add(new CapacityDay { SiteId = siteId, Day = today.AddDays(-ago), DesignKw = Math.Floor(kw * share / 0.55m) * 0.55m, IsSynthetic = true });
+            }
+        }
+        await db.SaveChangesAsync(ct);
+        await new CapacityRecorder(db, new SitePower(db), clock).RecordAsync(ct);
     }
 
     /// <summary>Gives seeded reservations their record. Separate from the first run because older demo databases lack it.</summary>
@@ -85,7 +121,7 @@ public class DemoSeeder(PowerOpsDb db, TimeProvider clock)
             { Id = IdFor($"{from.Id}>{to.Id}"), SourceNodeId = from.Id, TargetNodeId = to.Id, Feed = to.Feed, Enabled = true });
         Sensor AddSensor(string label, MetricType metric, string unit, decimal nominal, Guid? rackId = null, Guid? nodeId = null)
         {
-            var sensor = new Sensor { Id = IdFor($"{key}/sensor/{label}"), SiteId = siteId, RackId = rackId, NodeId = nodeId, MetricType = metric,
+            var sensor = new Sensor { Id = IdFor($"{key}/sensor/{label}"), SiteId = siteId, RackId = rackId, NodeId = nodeId, MetricType = metric, Protocol = ProtocolFor(metric),
                 Unit = unit, DisplayName = $"{code} {label}", ExpectedIntervalSeconds = 60, NominalValue = nominal };
             db.Sensors.Add(sensor);
             return sensor;

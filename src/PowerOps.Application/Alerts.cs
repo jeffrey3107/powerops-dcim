@@ -14,7 +14,7 @@ public class AlertService(IPowerOpsDb db, SiteScope scope, ICurrentUser user, Ti
         if (severity is not null) query = query.Where(a => a.Severity == severity);
         var total = await query.CountAsync(ct);
         var items = await query.OrderByDescending(a => a.FirstSeenUtc).ThenBy(a => a.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize).Select(ToDto).ToListAsync(ct);
+            .Skip((page - 1) * pageSize).Take(pageSize).Select(ToDto(db)).ToListAsync(ct);
         return new(items, total, page, pageSize);
     }
 
@@ -35,7 +35,7 @@ public class AlertService(IPowerOpsDb db, SiteScope scope, ICurrentUser user, Ti
         db.Outbox.Add(new OutboxMessage { SiteId = alert.SiteId, EventType = "alert.acknowledged", Resource = $"alert/{alert.Id}", CreatedUtc = now });
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { throw new ConflictException("The alert changed while you were acknowledging it. Refresh and try again."); }
-        return await db.Alerts.AsNoTracking().Where(a => a.Id == alertId).Select(ToDto).FirstAsync(ct);
+        return await db.Alerts.AsNoTracking().Where(a => a.Id == alertId).Select(ToDto(db)).FirstAsync(ct);
     }
 
     public async Task<IReadOnlyList<AlertEventDto>> EventsAsync(Guid alertId, CancellationToken ct)
@@ -46,8 +46,9 @@ public class AlertService(IPowerOpsDb db, SiteScope scope, ICurrentUser user, Ti
             .Select(e => new AlertEventDto(e.Transition, e.TimestampUtc, e.Actor, e.Reason)).ToListAsync(ct);
     }
 
-    private static readonly System.Linq.Expressions.Expression<Func<Alert, AlertDto>> ToDto = a =>
-        new AlertDto(a.Id, a.SiteId, a.SensorId, a.Summary, a.Severity, a.Status, a.FirstSeenUtc, a.LastSeenUtc, a.LastValue, a.Sensor!.Unit);
+    private static System.Linq.Expressions.Expression<Func<Alert, AlertDto>> ToDto(IPowerOpsDb db) => a =>
+        new AlertDto(a.Id, a.SiteId, a.SensorId, a.Summary, a.Severity, a.Status, a.FirstSeenUtc, a.LastSeenUtc, a.LastValue, a.Sensor!.Unit,
+            db.Tickets.Where(t => t.AlertId == a.Id).Select(t => new TicketDto(t.Number, t.State, t.FailedAttempts, t.LastError)).FirstOrDefault());
 }
 
 public static class Paging

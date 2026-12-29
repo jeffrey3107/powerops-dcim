@@ -92,7 +92,7 @@ public class BrokerFixture : AppFixture
 
     public IReadingSink Sink => Services.GetRequiredService<IReadingSink>();
     public DeadLetters Pipeline => Services.GetRequiredService<DeadLetters>();
-    public SimulatedCollector NewCollector() => new(Services.GetRequiredService<IServiceScopeFactory>(), new(), Sink, TimeProvider.System, NullLogger<SimulatedCollector>.Instance);
+    public SimulatedCollector NewCollector() => new(Services.GetRequiredService<IServiceScopeFactory>(), new(), [], new(), Sink, TimeProvider.System, NullLogger<SimulatedCollector>.Instance);
 
     public static async Task EventuallyAsync(Func<Task<bool>> done, string what, int seconds = 30)
     {

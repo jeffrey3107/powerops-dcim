@@ -4,11 +4,11 @@ import { Link } from 'react-router-dom'
 import type { PageProps } from '../App'
 import { api, type Meter } from '../api'
 import { useRefreshMs } from '../live'
-import { PowerChart } from '../charts'
+import { PowerChart } from '../LazyCharts'
 import { AlertBadge, Card, RANGES, Result, Select, SeverityBadge, ago, number } from '../ui'
 
 const Tile = ({ label, value, unit, note }: { label: string; value: string; unit?: string; note: ReactNode }) =>
-  <div className="tile"><h3>{label}</h3><p className="value">{value}{unit && value !== 'Unavailable' && <span> {unit}</span>}</p><p className="note">{note}</p></div>
+  <div className="tile"><h2>{label}</h2><p className="value">{value}{unit && value !== 'Unavailable' && <span> {unit}</span>}</p><p className="note">{note}</p></div>
 
 const meterNote = (m: Meter) => m.isStale ? `Stale. Last reading ${ago(m.observedAtUtc)}` : `Measured ${ago(m.observedAtUtc)}`
 
